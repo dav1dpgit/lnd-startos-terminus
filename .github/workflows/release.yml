@@ -1,12 +1,13 @@
 name: Release
 
 # Builds the .s9pk for x86_64 and aarch64 (Start9's shared build workflow) and publishes them, with their SHA-256
-# fingerprints, as a GitHub release named after the package version. Runs on every push to main, and by hand.
+# fingerprints, as a GitHub release named after the package version. Runs on a push to main that changes the package,
+# and by hand. A push that changes only documents or this workflow builds nothing.
 on:
   workflow_dispatch:
   push:
     branches: ['main']
-    paths-ignore: ['*.md']
+    paths-ignore: ['*.md', 'docs/**', '.github/**']
 
 permissions: {}
 
@@ -15,7 +16,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A version that is out is never built again. A build replaces the release's files, and each build has its own
+  # fingerprints: the published fingerprints would stop matching, and nobody could tell a rebuild from a changed file.
+  # A release that is missing its files (a build that failed partway) may still be finished. A wrong build is put right
+  # with a new version number.
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Stop when this version is already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n "s/^ *version: '\([^']*\)'.*/\1/p" startos/versions/current.ts | head -1)
+          [ -n "$version" ] || { echo "::error::no version in startos/versions/current.ts"; exit 1; }
+          tag="v$(printf '%s' "$version" | tr ':' '_')"
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1); then
+            files=$(printf '%s' "$out" | jq '[.assets[].name | select(endswith(".s9pk"))] | length')
+            if [ "$files" -ge 2 ]; then
+              echo "::error::$version is already released with its files. A released version's files are never replaced: publish a new version number."
+              exit 1
+            fi
+            echo "$version: its release holds $files package file(s) — not complete, the build goes on"
+          else
+            case "$out" in
+              *"HTTP 404"*) echo "$version is not released yet — the build goes on" ;;
+              *) echo "::error::cannot read the release $tag: $out"; exit 1 ;;
+            esac
+          fi
+
   build:
+    needs: check
     permissions:
       contents: read
     uses: Start9Labs/start-technologies/.github/workflows/build.yml@master
