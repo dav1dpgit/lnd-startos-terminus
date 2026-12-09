@@ -11,7 +11,8 @@ START9=https://github.com/Start9Labs/lnd-startos
 LND=https://github.com/lightningnetwork/lnd
 # Start9's files that apply.py rewrites: on a merge we always take Start9's side of them, then apply.py runs.
 TRANSFORMED=(Dockerfile startos/versions/current.ts startos/versions/index.ts startos/manifest/index.ts startos/init/index.ts)
-# Start9's files this repository does not carry (their release / agent tooling needs Start9's own secrets).
+# Start9's files this repository does not carry (their release / agent tooling needs Start9's own secrets). Since
+# 2026-12-09 all of .github is kept as ours on a merge (below), which covers the four workflow files listed here too.
 DROPPED=(AGENTS.md CLAUDE.md .github/workflows/release.yml .github/workflows/syncNext.yml
          .github/workflows/tagAndRelease.yml .github/workflows/pr-retarget.yml)
 
@@ -31,6 +32,14 @@ git fetch -q "$START9" "refs/tags/$newest:refs/tags/start9-$newest"
 if ! git merge --no-commit --no-ff "start9-$newest" >/dev/null 2>&1; then :; fi
 for f in "${TRANSFORMED[@]}"; do git checkout -q "start9-$newest" -- "$f"; done
 for f in "${DROPPED[@]}"; do git rm -q --ignore-unmatch -f -- "$f" >/dev/null 2>&1 || true; done
+# .github stays ours on every merge: our workflows are our own (Build also runs on every push to master), and the
+# follow job's token may not push a change to a workflow file. Start9's changes there are named for a person to read.
+gh_changed=$(git diff --name-only "$(git merge-base "$start" "start9-$newest")" "start9-$newest" -- .github)
+git rm -r -q -f --ignore-unmatch -- .github >/dev/null
+git checkout -q "$start" -- .github
+if [ -n "$gh_changed" ]; then
+  echo "::notice::Start9's $newest changes $(echo $gh_changed | tr ' ' ',') — not taken; .github stays ours"
+fi
 left=$(git diff --name-only --diff-filter=U)
 if [ -n "$left" ]; then
   echo "merge conflict outside the transformed files:"; echo "$left"; undo; exit 1
