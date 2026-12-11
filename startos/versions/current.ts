@@ -1,13 +1,13 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
-// LND (Terminus) — written by terminus/apply.py from Start9's current version (0.21.8-beta:8); do not edit by hand.
+// LND (Terminus) — written by terminus/apply.py from Start9's current version (0.21.8-beta:9); do not edit by hand.
 // A plain version just above Start9's, so every LND app's version rule (BTCPay, RTL, ...) accepts it. The data is
-// Start9's 0.21.8-beta:8 data unchanged, so both directions are no-ops: Start9's 0.21.8-beta:8 installs back over it, and Start9's
-// next release migrates from it as from 0.21.8-beta:8.
-const notes = "LND (Terminus) 0.21.8-beta:8.2: Start9's LND package 0.21.8-beta:8 with two additive patches to LND v0.21.8-beta. The first lets this node open zero-conf, scid-alias channels with the static-remote-key commitment type (no anchors) \u2014 the channel LiJ-class wallets ask their LIJOX provider for. A node never asked for that channel type behaves exactly as Start9's build. The second (new in the builds numbered .2) hands the two async payments onion messages, \"a payment is waiting\" and \"send it now\", to the programs that listen for onion messages (the LIJOX adapter's offers helper); stock LND refuses them. It changes no channel, no payment and nothing LND has stored. Installing or updating this build turns on zero-conf and option-scid-alias (Channel Settings). The LND version line reads \"commit=v0.21.8-beta-terminus-2\". Update LND only from the LND (Terminus) download page: Start9's own LND update puts the stock build back (same data, no loss)."
+// Start9's 0.21.8-beta:9 data unchanged, so both directions are no-ops: Start9's 0.21.8-beta:9 installs back over it, and Start9's
+// next release migrates from it as from 0.21.8-beta:9.
+const notes = "LND (Terminus) 0.21.8-beta:9.2: Start9's LND package 0.21.8-beta:9 with two additive patches to LND v0.21.8-beta. The first lets this node open zero-conf, scid-alias channels with the static-remote-key commitment type (no anchors) \u2014 the channel LiJ-class wallets ask their LIJOX provider for. A node never asked for that channel type behaves exactly as Start9's build. The second (new in the builds numbered .2) hands the two async payments onion messages, \"a payment is waiting\" and \"send it now\", to the programs that listen for onion messages (the LIJOX adapter's offers helper); stock LND refuses them. It changes no channel, no payment and nothing LND has stored. Installing or updating this build turns on zero-conf and option-scid-alias (Channel Settings). The LND version line reads \"commit=v0.21.8-beta-terminus-2\". Update LND only from the LND (Terminus) download page: Start9's own LND update puts the stock build back (same data, no loss)."
 
 export const current = VersionInfo.of({
-  version: '0.21.8-beta:8.2',
+  version: '0.21.8-beta:9.2',
   releaseNotes: {
     en_US: notes,
     es_ES: notes,

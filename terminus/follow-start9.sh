@@ -62,6 +62,8 @@ rm -rf "$work"
 
 if ! version=$(python3 terminus/apply.py "$go_image"); then undo; exit 1; fi
 echo "$newest" > terminus/start9-tag
+# the commit the tag names today, kept so that a later move of the tag by Start9 can be noticed
+git rev-parse "start9-$newest^{commit}" > terminus/start9-commit
 git add -A
 git commit -q -m "LND (Terminus) $version: Start9's $newest, LND $lnd_tag with the two patches" \
   -m "Merged by terminus/follow-start9.sh; Start9's version files moved and ours written by terminus/apply.py."
