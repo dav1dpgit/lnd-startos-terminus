@@ -1,0 +1,77 @@
+diff --git a/lnwire/onion_msg_payload_test.go b/lnwire/onion_msg_payload_test.go
+index 24e5a3e..59c7f0e 100644
+--- a/lnwire/onion_msg_payload_test.go
++++ b/lnwire/onion_msg_payload_test.go
+@@ -548,3 +548,72 @@ func TestOnionMessagePayloadRoundTripQuickCheck(t *testing.T) {
+ 		}
+ 	})
+ }
++
++// TestOnionMessagePayloadAsyncPayments is the Terminus patch's test: the two
++// async payments messages (held_htlc_available, 72, and release_held_htlc,
++// 74) are even final hop types that stock LND refuses as unknown. With the
++// patch they are decoded and handed on, each alone and with the value they
++// came with; every other unknown even type is refused as before.
++func TestOnionMessagePayloadAsyncPayments(t *testing.T) {
++	t.Parallel()
++
++	decode := func(b []byte) (*OnionMessagePayload, error) {
++		o := &OnionMessagePayload{}
++		_, err := o.Decode(bytes.NewReader(b))
++
++		return o, err
++	}
++
++	// held_htlc_available with its empty value.
++	o, err := decode([]byte{72, 0})
++	require.NoError(t, err)
++	require.Len(t, o.FinalHopTLVs, 1)
++	require.Equal(t, HeldHtlcAvailableType, o.FinalHopTLVs[0].TLVType)
++	require.Empty(t, o.FinalHopTLVs[0].Value)
++	require.Nil(t, o.ReplyPath)
++
++	// release_held_htlc, here with a value, handed on as it came.
++	o, err = decode([]byte{74, 2, 1, 2})
++	require.NoError(t, err)
++	require.Len(t, o.FinalHopTLVs, 1)
++	require.Equal(t, ReleaseHeldHtlcType, o.FinalHopTLVs[0].TLVType)
++	require.Equal(t, []byte{1, 2}, o.FinalHopTLVs[0].Value)
++
++	// Any other unknown even type is refused, as before the patch.
++	_, err = decode([]byte{70, 0})
++	require.ErrorIs(t, err, ErrUnknownEvenType)
++	_, err = decode([]byte{76, 0})
++	require.ErrorIs(t, err, ErrUnknownEvenType)
++
++	// More than one final hop field is refused, as before the patch.
++	_, err = decode([]byte{72, 0, 74, 0})
++	require.ErrorIs(t, err, ErrMultipleFinalHopPayloads)
++	_, err = decode([]byte{64, 1, 9, 72, 0})
++	require.ErrorIs(t, err, ErrMultipleFinalHopPayloads)
++
++	// An unknown odd final hop type is handed on, as before the patch.
++	o, err = decode([]byte{73, 0})
++	require.NoError(t, err)
++	require.Len(t, o.FinalHopTLVs, 1)
++	require.Equal(t, tlv.Type(73), o.FinalHopTLVs[0].TLVType)
++
++	// What is encoded for the two types is what is decoded.
++	for _, typ := range []tlv.Type{
++		HeldHtlcAvailableType, ReleaseHeldHtlcType,
++	} {
++		in := &OnionMessagePayload{
++			FinalHopTLVs: []*FinalHopTLV{{
++				TLVType: typ,
++				Value:   []byte{},
++			}},
++		}
++		b, err := in.Encode()
++		require.NoError(t, err)
++		require.Equal(t, []byte{byte(typ), 0}, b)
++
++		out, err := decode(b)
++		require.NoError(t, err)
++		require.Len(t, out.FinalHopTLVs, 1)
++		require.Equal(t, typ, out.FinalHopTLVs[0].TLVType)
++	}
++}

@@ -3,7 +3,7 @@
 Start9's [`lnd-startos`](https://github.com/Start9Labs/lnd-startos) package (full history) with one change: the `lnd`
 and `lncli` binaries are built from LND's own release tag with two patches,
 [`patches/lnd-terminus.patch`](patches/lnd-terminus.patch) and, from `0.21.8-beta:8.2` on,
-[`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:8.1`** (LND `v0.21.8-beta`). Built for StartOS
+[`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:8.2`** (LND `v0.21.8-beta`). Built for StartOS
 0.4.3 or later, as Start9's `0.21.8-beta:8` is.
 
 **Status: running on an operator's server since 2026-11-19.**

@@ -3,8 +3,10 @@
 # turn it into LND (Terminus) with terminus/apply.py. Run from the repository root on a clean master.
 #
 # Exit codes: 0 = a new commit was made (prints the new version on the last line); 3 = nothing new; 1 = it needs a
-# person (a merge conflict outside the files apply.py writes, or the patch no longer applies to LND's tag). On 1 the
+# person (a merge conflict outside the files apply.py writes, or a patch no longer applies to LND's tag). On 1 the
 # working tree is reset to where it started.
+# The patches, in the order the Dockerfile applies them (2026-12-10: two): patches/lnd-terminus.patch, then
+# patches/lnd-terminus-async.patch.
 set -euo pipefail
 
 START9=https://github.com/Start9Labs/lnd-startos
@@ -51,14 +53,16 @@ work=$(mktemp -d)
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$lnd_tag" "$LND" "$work/lnd"
 go_image=$(sed -n 's/^FROM \(golang:[0-9.]*-alpine\).*/\1/p' "$work/lnd/Dockerfile" | head -1)
 [ -n "$go_image" ] || { echo "no golang image in LND $lnd_tag's Dockerfile"; undo; exit 1; }
-if ! git -C "$work/lnd" apply --check "$PWD/patches/lnd-terminus.patch"; then
-  echo "patches/lnd-terminus.patch does not apply to LND $lnd_tag"; undo; exit 1
-fi
+for p in lnd-terminus.patch lnd-terminus-async.patch; do
+  if ! git -C "$work/lnd" apply --check "$PWD/patches/$p" || ! git -C "$work/lnd" apply "$PWD/patches/$p"; then
+    echo "patches/$p does not apply to LND $lnd_tag"; rm -rf "$work"; undo; exit 1
+  fi
+done
 rm -rf "$work"
 
 if ! version=$(python3 terminus/apply.py "$go_image"); then undo; exit 1; fi
 echo "$newest" > terminus/start9-tag
 git add -A
-git commit -q -m "LND (Terminus) $version: Start9's $newest, LND $lnd_tag with the patch" \
+git commit -q -m "LND (Terminus) $version: Start9's $newest, LND $lnd_tag with the two patches" \
   -m "Merged by terminus/follow-start9.sh; Start9's version files moved and ours written by terminus/apply.py."
 echo "$version"
