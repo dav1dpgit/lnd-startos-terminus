@@ -1,8 +1,9 @@
 # LND (Terminus) for StartOS
 
 Start9's [`lnd-startos`](https://github.com/Start9Labs/lnd-startos) package (full history) with one change: the `lnd`
-and `lncli` binaries are built from LND's own release tag with [`patches/lnd-terminus.patch`](patches/lnd-terminus.patch).
-Everything else is Start9's package. Current version: **`0.21.8-beta:8.1`** (LND `v0.21.8-beta`). Built for StartOS
+and `lncli` binaries are built from LND's own release tag with two patches,
+[`patches/lnd-terminus.patch`](patches/lnd-terminus.patch) and, from `0.21.8-beta:8.2` on,
+[`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:8.1`** (LND `v0.21.8-beta`). Built for StartOS
 0.4.3 or later, as Start9's `0.21.8-beta:8` is.
 
 **Status: running on an operator's server since 2026-11-19.**
@@ -16,6 +17,20 @@ with anchors, and `OpenChannel` drops `zero_conf` / `scid_alias` for `STATIC_REM
 missing cases and carries the two flags. It is additive: a node never asked for that channel type behaves as stock LND.
 Proposed upstream: `terminus/upstream-pr.md` (branch `funding-zero-conf-tweakless` on dav1dpgit/lnd). When it lands in a
 release Start9 ships, this repository retires and operators go back to Start9's build.
+
+## The second patch: the two async payments messages
+
+New in `0.21.8-beta:8.2`. Async payments (BOLT 12) use two onion messages: "a payment is waiting" (final field 72)
+and "send it now" (final field 74). LND 0.21.8 as released refuses an onion message whose final field has an even
+number it does not know, and it knows 64, 66 and 68 only, so such a message never reaches a program that listens for
+onion messages. The patch makes 72 and 74 known in `lnwire/onion_msg_payload.go` and hands the message on as it came.
+LND itself does nothing with it: the LIJOX adapter's offers helper answers it. No channel, no payment and nothing LND
+has stored is touched, and a node whose operator never turns async payments on behaves as before. The same change
+runs on standalone LND nodes as the branch `v0.21.8-beta-terminus-2` of dav1dpgit/lnd. Its test is
+[`patches/lnd-terminus-async-tests.patch`](patches/lnd-terminus-async-tests.patch).
+
+You need this build for the LIJOX adapter's two "Async payments" switches. Everything else the adapter does works on
+the earlier builds too.
 
 ## Download
 
@@ -37,14 +52,17 @@ each file's fingerprint. Check your file before installing:
 
 ## The version
 
-Start9's number plus `.1` (Start9's `0.21.8-beta:8` → `0.21.8-beta:8.1`). Same package id (`lnd`), same data, no-op
-migrations both ways.
+Start9's number plus `.2` (Start9's `0.21.8-beta:8` → `0.21.8-beta:8.2`). Same package id (`lnd`), same data, no-op
+migrations both ways. The builds numbered `.1`, up to `0.21.8-beta:8.1`, carry the first patch alone; every build
+from `0.21.8-beta:8.2` on carries both.
 
 - Every LND app's version rule accepts it (BTCPay, RTL and others name plain LND version ranges).
 - Start9's next LND release shows in Updates. Taking it puts the stock binaries back — same data, nothing lost — and
   the LIJOX adapter's "LND (Terminus)" check turns red until the matching Terminus build is installed.
-- How to tell the builds apart: `lncli getinfo` → `"version": "… commit=v0.21.8-beta-terminus"`. Start9's reads
-  `commit=v0.21.8-beta`.
+- How to tell the builds apart: `lncli getinfo` → `"version": "… commit=v0.21.8-beta-terminus-2"`. Start9's reads
+  `commit=v0.21.8-beta`. The number at the end is the count of patches; the builds numbered `.1` end in `-terminus`
+  with no number. The LIJOX adapter reads this line: its "LND (Terminus)" check is green on any of these builds, and
+  its two "Async payments" switches need the build with both patches.
 
 ## What it changes in LND's settings
 
@@ -53,9 +71,10 @@ When this build is installed, or replaces another LND build, it turns on `protoc
 
 ## How it is made
 
-`terminus/follow-start9.sh` merges a Start9 release tag, checks the patch against LND's tag (`git apply --check`), and
-runs `terminus/apply.py`, which writes the builder stage into Start9's Dockerfile (LND's own Go image,
-`make release-install COMMIT=<tag>-terminus`), moves Start9's current version into the version list, and sets ours.
+`terminus/follow-start9.sh` merges a Start9 release tag, checks both patches against LND's tag, in order
+(`git apply --check`), and runs `terminus/apply.py`, which writes the builder stage into Start9's Dockerfile (LND's own
+Go image, `make release-install COMMIT=<tag>-terminus-2`), moves Start9's current version into the version list, and
+sets ours.
 `.github/workflows/release.yml` builds both architectures with Start9's shared build workflow and publishes them as a
 release. Each CI build is signed with a one-time key.
 
