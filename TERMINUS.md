@@ -4,8 +4,8 @@ Start9's [`lnd-startos`](https://github.com/Start9Labs/lnd-startos) package (ful
 and `lncli` binaries are built from LND's own release tag with three patches:
 [`patches/lnd-terminus.patch`](patches/lnd-terminus.patch), from `0.21.8-beta:8.2` on
 [`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch) and, from `0.21.8-beta:10.3` on,
-[`patches/lnd-terminus-offline-payer.patch`](patches/lnd-terminus-offline-payer.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:9.2`** (LND `v0.21.8-beta`). Built for StartOS
-0.4.3 or later, as Start9's `0.21.8-beta:9` is.
+[`patches/lnd-terminus-offline-payer.patch`](patches/lnd-terminus-offline-payer.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:10.3`** (LND `v0.21.8-beta`). Built for StartOS
+0.4.3 or later, as Start9's `0.21.8-beta:10` is.
 
 **Status: running on an operator's server since 2026-11-19.**
 
@@ -81,7 +81,7 @@ each file's fingerprint. Check your file before installing:
 
 ## The version
 
-Start9's number plus `.3` (Start9's `0.21.8-beta:9` → `0.21.8-beta:9.2`). Same package id (`lnd`), same data, no-op
+Start9's number plus `.3` (Start9's `0.21.8-beta:10` → `0.21.8-beta:10.3`). Same package id (`lnd`), same data, no-op
 migrations both ways. The number after the dot is the count of patches: the builds numbered `.1`, up to
 `0.21.8-beta:8.1`, carry the first patch alone; the builds numbered `.2`, `0.21.8-beta:8.2` and `0.21.8-beta:9.2`,
 carry the first two; every build from `0.21.8-beta:10.3` on carries the three.

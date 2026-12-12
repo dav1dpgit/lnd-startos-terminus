@@ -5,8 +5,8 @@
 # Exit codes: 0 = a new commit was made (prints the new version on the last line); 3 = nothing new; 1 = it needs a
 # person (a merge conflict outside the files apply.py writes, or a patch no longer applies to LND's tag). On 1 the
 # working tree is reset to where it started.
-# The patches, in the order the Dockerfile applies them (2026-12-10: two): patches/lnd-terminus.patch, then
-# patches/lnd-terminus-async.patch.
+# The patches, in the order the Dockerfile applies them (2026-12-12: three): patches/lnd-terminus.patch, then
+# patches/lnd-terminus-async.patch, then patches/lnd-terminus-offline-payer.patch.
 set -euo pipefail
 
 START9=https://github.com/Start9Labs/lnd-startos
@@ -26,6 +26,12 @@ if [ "$newest" = "$have" ] || [ "$(printf '%s\n%s\n' "$have" "$newest" | sort -V
   echo "up to date with Start9 $have"; exit 3
 fi
 echo "Start9 $have -> $newest"
+
+# Everything in the working tree is committed below (git add -A) and goes on to the public mirror. A file that is not
+# this repository's own must never ride along (on 2026-12-11 a note written into the tree by the workflow did): stop.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "the working tree is not clean — nothing is merged:"; git status --short; exit 1
+fi
 
 start=$(git rev-parse HEAD)
 undo() { git merge --abort 2>/dev/null || true; git reset -q --hard "$start"; }
@@ -53,7 +59,7 @@ work=$(mktemp -d)
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$lnd_tag" "$LND" "$work/lnd"
 go_image=$(sed -n 's/^FROM \(golang:[0-9.]*-alpine\).*/\1/p' "$work/lnd/Dockerfile" | head -1)
 [ -n "$go_image" ] || { echo "no golang image in LND $lnd_tag's Dockerfile"; undo; exit 1; }
-for p in lnd-terminus.patch lnd-terminus-async.patch; do
+for p in lnd-terminus.patch lnd-terminus-async.patch lnd-terminus-offline-payer.patch; do
   if ! git -C "$work/lnd" apply --check "$PWD/patches/$p" || ! git -C "$work/lnd" apply "$PWD/patches/$p"; then
     echo "patches/$p does not apply to LND $lnd_tag"; rm -rf "$work"; undo; exit 1
   fi
@@ -65,6 +71,6 @@ echo "$newest" > terminus/start9-tag
 # the commit the tag names today, kept so that a later move of the tag by Start9 can be noticed
 git rev-parse "start9-$newest^{commit}" > terminus/start9-commit
 git add -A
-git commit -q -m "LND (Terminus) $version: Start9's $newest, LND $lnd_tag with the two patches" \
+git commit -q -m "LND (Terminus) $version: Start9's $newest, LND $lnd_tag with the three patches" \
   -m "Merged by terminus/follow-start9.sh; Start9's version files moved and ours written by terminus/apply.py."
 echo "$version"

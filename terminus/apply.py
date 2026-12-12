@@ -7,8 +7,8 @@ merging the tag and taking Start9's side of these files). terminus/follow-start9
   Dockerfile                    our builder stage on top, our two COPY lines at the end; LND_TAG = the tag in Start9's
                                 "FROM lightninglabs/lnd:" line; TERMINUS_GO_IMAGE = the Go image passed in
   startos/versions/current.ts   Start9's current becomes startos/versions/v<ver>.ts (an "other" version); our
-                                current is Start9's number plus ".2" (0.21.8-beta:8 -> 0.21.8-beta:8.2; ".1" was the
-                                first build, with the first patch alone)
+                                current is Start9's number plus ".3" (0.21.8-beta:10 -> 0.21.8-beta:10.3; the
+                                number is the count of patches: ".1" and ".2" were the builds with one and two)
   startos/versions/index.ts     imports Start9's current as an other version
   startos/manifest/index.ts     title "LND (Terminus)" and the package repo
   startos/init/index.ts         runs startos/init/terminusDefaults.ts after Start9's seedFiles
@@ -24,9 +24,9 @@ import sys
 
 ROOT = pathlib.Path('.')
 PACKAGE_REPO = 'https://github.com/dav1dpgit/lnd-startos-terminus'
-# '.2' since 2026-12-10: the build with both patches (the first build, with the first patch alone, was '.1'). Every
-# build the follow makes from here on carries both patches, so it carries '.2'.
-SUFFIX = '.2'
+# '.3' since 2026-12-12: the build with the three patches ('.1' was the first patch alone, '.2' the first two). Every
+# build the follow makes from here on carries the three patches, so it carries '.3'.
+SUFFIX = '.3'
 HEAD_MARK = '# ---- LND (Terminus) ----'
 TAIL_MARK = '# ---- LND (Terminus): the patched binaries'
 
@@ -101,14 +101,17 @@ def versions(lnd_tag):
         fail('startos/versions/current.ts: no "export const current"')
     write(f'startos/versions/{file_name(stock)}', re.sub(r'export const current\s*=', f'export const {name} =', cur, count=1))
 
-    notes = (f'LND (Terminus) {ours}: Start9\'s LND package {stock} with two additive patches to LND {lnd_tag}. The first '
+    notes = (f'LND (Terminus) {ours}: Start9\'s LND package {stock} with three additive patches to LND {lnd_tag}. The first '
              'lets this node open zero-conf, scid-alias channels with the static-remote-key commitment type (no anchors) '
              '— the channel LiJ-class wallets ask their LIJOX provider for. A node never asked for that channel type '
-             'behaves exactly as Start9\'s build. The second (new in the builds numbered .2) hands the two async '
+             'behaves exactly as Start9\'s build. The second (from the builds numbered .2) hands the two async '
              'payments onion messages, "a payment is waiting" and "send it now", to the programs that listen for onion '
              'messages (the LIJOX adapter\'s offers helper); stock LND refuses them. It changes no channel, no payment '
-             'and nothing LND has stored. Installing or updating this build turns on zero-conf and '
-             'option-scid-alias (Channel Settings). The LND version line reads "commit=' + lnd_tag + '-terminus-2". '
+             'and nothing LND has stored. The third (new in the builds numbered .3) forwards a payment that the LIJOX '
+             'adapter held for a closed payee and lets go while the paying wallet is closed, as long as that wallet\'s '
+             'channel is open; stock LND fails such a payment back to the payer. A payment that was never held, and one '
+             'whose incoming channel is closing, are handled as in Start9\'s build. Installing or updating this build '
+             'turns on zero-conf and option-scid-alias (Channel Settings). The LND version line reads "commit=' + lnd_tag + '-terminus-3". '
              'Update LND only from the LND (Terminus) download page: Start9\'s own LND update puts the stock build back (same data, no loss).')
     m2 = re.search(r'en_US:\s*`([^`]*)`', cur)
     if m2:

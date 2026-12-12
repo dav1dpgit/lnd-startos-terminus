@@ -1,0 +1,117 @@
+diff --git a/htlcswitch/switch_test.go b/htlcswitch/switch_test.go
+index dcbd167..78e7fbc 100644
+--- a/htlcswitch/switch_test.go
++++ b/htlcswitch/switch_test.go
+@@ -4337,6 +4337,112 @@ func TestSwitchHoldForward(t *testing.T) {
+ 	}
+ }
+ 
++// TestSwitchResumeHeldForwardIncomingLinkOffline is the Terminus patch's test:
++// an add that the interceptor held is let go after its incoming link left the
++// switch, as it does when the incoming peer disconnects. While the incoming
++// channel is open in the database the add is forwarded, and the settle comes
++// back to the incoming link's mailbox. An add from a channel that is not open
++// any more, and an add that was never held, are failed back as before the
++// patch.
++func TestSwitchResumeHeldForwardIncomingLinkOffline(t *testing.T) {
++	t.Parallel()
++
++	c := newInterceptableSwitchTestContext(t)
++	defer c.finish()
++
++	notifier := &mock.ChainNotifier{
++		EpochChan: make(chan *chainntnfs.BlockEpoch, 1),
++	}
++	notifier.EpochChan <- &chainntnfs.BlockEpoch{Height: testStartingHeight}
++
++	switchForwardInterceptor, err := NewInterceptableSwitch(
++		&InterceptableSwitchConfig{
++			Switch:             c.s,
++			CltvRejectDelta:    c.cltvRejectDelta,
++			CltvInterceptDelta: c.cltvInterceptDelta,
++			Notifier:           notifier,
++		},
++	)
++	require.NoError(t, err)
++	require.NoError(t, switchForwardInterceptor.Start())
++
++	switchForwardInterceptor.SetInterceptor(
++		c.forwardInterceptor.InterceptForwardHtlc,
++	)
++	linkQuit := make(chan struct{})
++
++	// The test's links are mocks with no channel in the database, so the
++	// list of open channels that the switch reads is set by the test.
++	aliceOpen := func() ([]*channeldb.OpenChannel, error) {
++		return []*channeldb.OpenChannel{{
++			ShortChannelID: c.aliceChannelLink.ShortChanID(),
++		}}, nil
++	}
++	noneOpen := func() ([]*channeldb.OpenChannel, error) {
++		return nil, nil
++	}
++	c.s.cfg.FetchAllOpenChannels = aliceOpen
++
++	// Hold an add that comes in over alice's link.
++	require.NoError(t, switchForwardInterceptor.ForwardPackets(
++		linkQuit, false, c.createTestPacket(),
++	))
++	held := c.forwardInterceptor.getIntercepted()
++	assertNumCircuits(t, c.s, 0, 0)
++
++	// Alice disconnects: her link leaves the switch. Her channel stays
++	// open.
++	c.s.RemoveLink(c.aliceChannelLink.ChanID())
++
++	// The add is let go and reaches bob's link.
++	require.NoError(t, switchForwardInterceptor.Resolve(&FwdResolution{
++		Action: FwdActionResume,
++		Key:    held.IncomingCircuit,
++	}))
++	receivedPkt := assertOutgoingLinkReceive(t, c.bobChannelLink, true)
++	assertNumCircuits(t, c.s, 1, 1)
++
++	// Bob settles. The settle is delivered to alice's mailbox, where it
++	// waits for her link, and the circuit is closed.
++	require.NoError(t, switchForwardInterceptor.ForwardPackets(
++		linkQuit, false,
++		c.createSettlePacket(receivedPkt.outgoingHTLCID),
++	))
++	settlePkt := assertOutgoingLinkReceive(t, c.aliceChannelLink, true)
++	require.IsType(t, &lnwire.UpdateFulfillHTLC{}, settlePkt.htlc)
++	assertNumCircuits(t, c.s, 0, 0)
++
++	// A held add whose incoming channel is not open any more is failed
++	// back when it is let go, as before the patch.
++	c.s.cfg.FetchAllOpenChannels = noneOpen
++
++	require.NoError(t, switchForwardInterceptor.ForwardPackets(
++		linkQuit, false, c.createTestPacket(),
++	))
++	held = c.forwardInterceptor.getIntercepted()
++
++	require.NoError(t, switchForwardInterceptor.Resolve(&FwdResolution{
++		Action: FwdActionResume,
++		Key:    held.IncomingCircuit,
++	}))
++	assertOutgoingLinkReceive(t, c.bobChannelLink, false)
++	failPkt := assertOutgoingLinkReceive(t, c.aliceChannelLink, true)
++	require.IsType(t, &lnwire.UpdateFailHTLC{}, failPkt.htlc)
++	assertNumCircuits(t, c.s, 0, 0)
++
++	// An add that no interceptor held is failed back as before the patch,
++	// also while its incoming channel is open.
++	c.s.cfg.FetchAllOpenChannels = aliceOpen
++
++	require.NoError(t, c.s.ForwardPackets(nil, c.createTestPacket()))
++	assertOutgoingLinkReceive(t, c.bobChannelLink, false)
++	failPkt = assertOutgoingLinkReceive(t, c.aliceChannelLink, true)
++	require.IsType(t, &lnwire.UpdateFailHTLC{}, failPkt.htlc)
++	assertNumCircuits(t, c.s, 0, 0)
++
++	require.NoError(t, switchForwardInterceptor.Stop())
++}
++
+ // TestInterceptableSwitchReplayAfterResume verifies that an incoming link
+ // replay is reconciled by the switch after the interceptor has resumed the
+ // original forward and the outgoing circuit has been opened.
