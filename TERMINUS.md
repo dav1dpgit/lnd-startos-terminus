@@ -1,9 +1,10 @@
 # LND (Terminus) for StartOS
 
 Start9's [`lnd-startos`](https://github.com/Start9Labs/lnd-startos) package (full history) with one change: the `lnd`
-and `lncli` binaries are built from LND's own release tag with two patches,
-[`patches/lnd-terminus.patch`](patches/lnd-terminus.patch) and, from `0.21.8-beta:8.2` on,
-[`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:9.2`** (LND `v0.21.8-beta`). Built for StartOS
+and `lncli` binaries are built from LND's own release tag with three patches:
+[`patches/lnd-terminus.patch`](patches/lnd-terminus.patch), from `0.21.8-beta:8.2` on
+[`patches/lnd-terminus-async.patch`](patches/lnd-terminus-async.patch) and, from `0.21.8-beta:10.3` on,
+[`patches/lnd-terminus-offline-payer.patch`](patches/lnd-terminus-offline-payer.patch). Everything else is Start9's package. Current version: **`0.21.8-beta:9.2`** (LND `v0.21.8-beta`). Built for StartOS
 0.4.3 or later, as Start9's `0.21.8-beta:9` is.
 
 **Status: running on an operator's server since 2026-11-19.**
@@ -29,8 +30,36 @@ has stored is touched, and a node whose operator never turns async payments on b
 runs on standalone LND nodes as the branch `v0.21.8-beta-terminus-2` of dav1dpgit/lnd. Its test is
 [`patches/lnd-terminus-async-tests.patch`](patches/lnd-terminus-async-tests.patch).
 
-You need this build for the LIJOX adapter's two "Async payments" switches. Everything else the adapter does works on
-the earlier builds too.
+You need a build with this patch for the LIJOX adapter's two "Async payments" switches. Everything else the adapter
+does works on the earlier builds too.
+
+## The third patch: a held payment let go while the payer is offline
+
+New in `0.21.8-beta:10.3`. With async payments the payer's provider holds the payment (the LIJOX adapter's hold,
+through LND's HTLC interceptor) until the payee's wallet opens, and the payer's wallet need not stay open meanwhile.
+When LND forwards a payment it looks up the incoming link to check that link's exposure to dust, and fails the payment
+back if the link is not found; a link is in LND's switch only while its peer is connected. So LND 0.21.8 as released
+fails every held payment that is let go after the paying wallet has closed: the payment goes back to the payer and the
+payee gets nothing. The patch (`htlcswitch`) forwards such a payment when both of these hold: an interceptor held it
+and let it go, and its incoming channel is in the database's list of open channels, which leaves out a channel that is
+waiting for a close. The incoming link's dust check is skipped, because it cannot be made without the link; the link
+made its own check when the payment arrived, and the outgoing link's check stays. The settle or the fail that comes
+back waits in the incoming link's mailbox until the peer returns, as for any forward whose incoming peer goes offline
+after the payment was forwarded. A payment that no interceptor held, and one whose incoming channel is closing, are
+failed back as in stock LND. The same change runs on standalone LND nodes as the branch `v0.21.8-beta-terminus-3` of
+dav1dpgit/lnd. Its test is
+[`patches/lnd-terminus-offline-payer-tests.patch`](patches/lnd-terminus-offline-payer-tests.patch): on LND's own code
+it fails; with the patch it and LND's own tests of the whole `htlcswitch` package pass.
+
+What comes with it: once the payee is paid while the payer's wallet is closed, your node holds the settled payment for
+the payer. If the payer's wallet stays closed, LND closes that wallet's channel on-chain to collect, at a block number
+16 lower than the payment's expiry block. The LiJ wallet tells its user at the send to open the wallet again within
+a day. The LIJOX adapter also has a wake push for it; in the first tests of a held payment that push did not arrive,
+and the cause is being looked for, so do not count on it yet. A payment below the dust limit cannot be collected
+on-chain.
+
+You need this build for a payment held at your node to go through when the paying wallet is closed. On an earlier
+build such a payment comes back to the payer when it is let go.
 
 ## Download
 
@@ -52,17 +81,18 @@ each file's fingerprint. Check your file before installing:
 
 ## The version
 
-Start9's number plus `.2` (Start9's `0.21.8-beta:9` → `0.21.8-beta:9.2`). Same package id (`lnd`), same data, no-op
-migrations both ways. The builds numbered `.1`, up to `0.21.8-beta:8.1`, carry the first patch alone; every build
-from `0.21.8-beta:8.2` on carries both.
+Start9's number plus `.3` (Start9's `0.21.8-beta:9` → `0.21.8-beta:9.2`). Same package id (`lnd`), same data, no-op
+migrations both ways. The number after the dot is the count of patches: the builds numbered `.1`, up to
+`0.21.8-beta:8.1`, carry the first patch alone; the builds numbered `.2`, `0.21.8-beta:8.2` and `0.21.8-beta:9.2`,
+carry the first two; every build from `0.21.8-beta:10.3` on carries the three.
 
 - Every LND app's version rule accepts it (BTCPay, RTL and others name plain LND version ranges).
 - Start9's next LND release shows in Updates. Taking it puts the stock binaries back — same data, nothing lost — and
   the LIJOX adapter's "LND (Terminus)" check turns red until the matching Terminus build is installed.
-- How to tell the builds apart: `lncli getinfo` → `"version": "… commit=v0.21.8-beta-terminus-2"`. Start9's reads
-  `commit=v0.21.8-beta`. The number at the end is the count of patches; the builds numbered `.1` end in `-terminus`
-  with no number. The LIJOX adapter reads this line: its "LND (Terminus)" check is green on any of these builds, and
-  its two "Async payments" switches need the build with both patches.
+- How to tell the builds apart: `lncli getinfo` → `"version": "… commit=v0.21.8-beta-terminus-3"`. Start9's reads
+  `commit=v0.21.8-beta`. The number at the end is the count of patches: the builds numbered `.2` end in `-terminus-2`,
+  the builds numbered `.1` in `-terminus` with no number. The LIJOX adapter reads this line: its "LND (Terminus)" check
+  is green on any of these builds, and its two "Async payments" switches need a build with the second patch.
 
 ## What it changes in LND's settings
 
@@ -71,9 +101,9 @@ When this build is installed, or replaces another LND build, it turns on `protoc
 
 ## How it is made
 
-`terminus/follow-start9.sh` merges a Start9 release tag, checks both patches against LND's tag, in order
+`terminus/follow-start9.sh` merges a Start9 release tag, checks the three patches against LND's tag, in order
 (`git apply --check`), and runs `terminus/apply.py`, which writes the builder stage into Start9's Dockerfile (LND's own
-Go image, `make release-install COMMIT=<tag>-terminus-2`), moves Start9's current version into the version list, and
+Go image, `make release-install COMMIT=<tag>-terminus-3`), moves Start9's current version into the version list, and
 sets ours.
 `.github/workflows/release.yml` builds both architectures with Start9's shared build workflow and publishes them as a
 release. Each CI build is signed with a one-time key.
